@@ -8,6 +8,7 @@ from orders.exceptions import (
     AdvanceReturnException,
     LateCancelOrderException,
     NoAdvancePaidDateException,
+    CancelConfirmedRemainingPaidException,
 )
 from orders.models import Order
 from payments.models import Payment
@@ -25,6 +26,8 @@ def cancel_confirmed_order(order_id: int):
             "cancel"
         )
         payment_obj = get_payment_obj(order_obj)
+        if payment_obj.remaining_paid:
+            raise CancelConfirmedRemainingPaidException(order_obj.id)
         _, stocks_by_product_id = get_product_stocks(order_obj, order_obj_items)
 
         change_stocks_expired_quantity(order_obj_items, stocks_by_product_id)

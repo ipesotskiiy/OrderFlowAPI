@@ -48,3 +48,44 @@ class ConfirmationTimeExpiredException(Exception):
 
     def __str__(self) -> str:
         return self.message
+
+
+class OrderStatusConfirmRemainingException(Exception):
+    def __init__(self, order_id: int):
+        self.message = f"Order {order_id} not confirmed"
+
+    def __str__(self) -> str:
+        return self.message
+
+
+class PaymentNotConfirmAdvanceException(Exception):
+    def __init__(self):
+        self.message = ("You cannot confirm remaining payment "
+                        "because you can't paid advance")
+
+    def __str__(self) -> str:
+        return self.message
+
+
+class ConfirmRemainingAdvanceRefundedException(Exception):
+    def __init__(self):
+        self.message = ("You cannot confirm remaining payment "
+                        "because advance was return")
+
+    def __str__(self) -> str:
+        return self.message
+
+
+class ConfirmDoubleRemainingException(Exception):
+    def __init__(self):
+        self.message = "Payment has already been made"
+
+    def __str__(self) -> str:
+        return self.message
+
+class StockQuantityLowerItemQuantity(Exception):
+    def __init__(self, stock_quantity: int, order_item_quantity: int):
+        self.message = f"Stock quantity {stock_quantity} lower than {order_item_quantity}"
+
+    def __str__(self) -> str:
+        return self.message
