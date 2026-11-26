@@ -6,7 +6,6 @@ from django.utils import timezone
 
 from orders.exceptions import InvalidOrderStatusCancelException
 from orders.models import Order, OrderItem
-from payments.services import create_payment
 from reservations.exceptions import (
     EmptyDatetimeConfirmAdvance,
     EmptyOrderException,
@@ -22,6 +21,7 @@ from stocks.models import Stock
 
 
 def reserve_order(order_id: int) -> None:
+    from payments.services import create_payment
     try:
         with transaction.atomic():
             order_obj, order_obj_items = get_order_and_order_item_obj(
