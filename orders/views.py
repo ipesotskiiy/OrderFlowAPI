@@ -1,4 +1,5 @@
 from django_filters.rest_framework import DjangoFilterBackend
+from drf_spectacular.utils import extend_schema
 from rest_framework import filters, status
 from rest_framework.decorators import action
 from rest_framework.mixins import (
@@ -27,11 +28,19 @@ from orders.serializers import (
 from orders.services import cancel_confirmed_order
 from payments.exceptions import (
     ConfirmationTimeExpiredException,
+    ConfirmDoubleRemainingException,
+    ConfirmRemainingAdvanceRefundedException,
     DoubleAdvancePaidException,
     InvalidOrderStatusForPaymentException,
+    OrderStatusConfirmRemainingException,
+    PaymentNotConfirmAdvanceException,
+    StockQuantityLowerItemQuantity,
 )
 from payments.models import Payment
-from payments.services import confirm_receipt_advance_payment
+from payments.services import (
+    confirm_receipt_advance_payment,
+    confirm_remaining_payment,
+)
 from reservations.exceptions import (
     EmptyDatetimeConfirmAdvance,
     EmptyOrderException,
@@ -159,6 +168,39 @@ class OrderViewSet(
             ReservedQuantityLowerOrderItemQuantityException,
             AdvanceReturnException,
             EmptyOrderException,
+        ) as error:
+            return Response(
+                str(error),
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+    @extend_schema(
+        responses={200: str},
+        request=None,
+    )
+    @action(
+        methods=["post"],
+        detail=True,
+        url_path="remaining_pay",
+        permission_classes=[IsAdminUser],
+    )
+    def order_confirm_remaining_payment(self, request, pk):
+        try:
+            order_obj = self.get_object()
+            confirm_remaining_payment(order_obj.id)
+            return Response(
+                "Payment remaining successfully confirmed",
+                status=status.HTTP_200_OK,
+            )
+        except(
+            OrderStatusConfirmRemainingException,
+            Payment.DoesNotExist,
+            PaymentNotConfirmAdvanceException,
+            ConfirmRemainingAdvanceRefundedException,
+            ConfirmDoubleRemainingException,
+            StockNotFoundException,
+            ReservedQuantityLowerOrderItemQuantityException,
+            StockQuantityLowerItemQuantity,
         ) as error:
             return Response(
                 str(error),
