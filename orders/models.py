@@ -93,3 +93,56 @@ class OrderItem(models.Model):
 
     def __str__(self) -> str:
         return f"{self.product.name}-{self.quantity}-{self.unit_price}"
+
+
+class Violation(models.Model):
+    class Reason(models.TextChoices):
+        NO_SHOW = "no_show", "no show for order"
+        REMAINING_PAYMENT_NOT_PAID = (
+            "remaining_payment_not_paid",
+            "non-payment of the remaining portion",
+        )
+        REFUSED_TO_RECEIVE = (
+            "refused_to_receive",
+            "refusal to accept delivery after the permitted "
+            "cancellation period"
+        )
+
+    user = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.PROTECT,
+        related_name="violations",
+    )
+    order = models.OneToOneField(
+        Order,
+        on_delete=models.PROTECT,
+        related_name="violation",
+    )
+
+    reason = models.CharField(
+        verbose_name="Reason for the violation",
+        choices=Reason.choices,
+        max_length=70,
+    )
+    occurred_at = models.DateTimeField(verbose_name="Actual time of the violation")
+    created_at = models.DateTimeField(
+        verbose_name="Registration time",
+        auto_now_add=True,
+    )
+
+    class Meta:
+        verbose_name = "Violation"
+        verbose_name_plural = "Violations"
+
+        indexes = [
+            models.Index(fields=["user", "occurred_at"]),
+        ]
+
+    def __str__(self) -> str:
+        return (
+            f"Order:{self.order} "
+            f"| User:{self.user} "
+            f"| Reason: {self.get_reason_display()}"
+        )
+
+
