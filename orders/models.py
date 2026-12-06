@@ -1,6 +1,6 @@
 from django.conf import settings
 from django.db import models
-from django.db.models import CheckConstraint, Q, UniqueConstraint
+from django.db.models import CheckConstraint, F, Q, UniqueConstraint
 
 from catalog.models import Product
 from warehouses.models import Warehouse
@@ -146,3 +146,76 @@ class Violation(models.Model):
         )
 
 
+class UserBlock(models.Model):
+   class Durations(models.TextChoices):
+      MONTH="month"
+      YEAR="year"
+      PERMANENT="permanent"
+   user = models.ForeignKey(
+       settings.AUTH_USER_MODEL,
+       on_delete=models.PROTECT,
+       related_name="blocks"
+   )
+   violations = models.ManyToManyField(
+       Violation,
+       through="UserBlockViolation",
+       related_name="blocks",
+   )
+
+   duration = models.CharField(choices=Durations.choices, max_length=10)
+   started_at = models.DateTimeField()
+   ends_at = models.DateTimeField(
+       null=True,
+       blank=True,
+       db_index=True,
+   )
+
+
+   class Meta:
+      verbose_name = "User block"
+      verbose_name_plural = "User blocks"
+      indexes = [models.Index(fields=["user", "ends_at"])]
+      constraints = [
+          models.CheckConstraint(
+              condition=(
+                      Q(duration="permanent", ends_at__isnull=True)
+                      | (
+                              Q(duration__in=["month", "year"])
+                              & Q(ends_at__isnull=False)
+                              & Q(ends_at__gt=F("started_at"))
+                      )
+              ),
+              name="user_block_duration_ends_at",
+          ),
+      ]
+
+   def __str__(self) -> str:
+       return (
+           f"{self.user_id} | "
+           f"{self.get_duration_display()} | "
+           f"{self.ends_at}"
+       )
+
+
+class UserBlockViolation(models.Model):
+    user_block = models.ForeignKey(
+        UserBlock,
+        on_delete=models.PROTECT,
+        related_name="violation_links",
+    )
+    violation = models.OneToOneField(
+        Violation,
+        on_delete=models.PROTECT,
+        related_name="block_link",
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        verbose_name = "User block violation"
+        verbose_name_plural = "User block violations"
+
+    def __str__(self) -> str:
+        return (
+            f"Block: {self.user_block_id} | "
+            f"Violation: {self.violation_id}"
+        )
