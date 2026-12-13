@@ -1,4 +1,4 @@
-from datetime import timedelta
+from datetime import timedelta, datetime
 
 from django.db import transaction
 from django.utils import timezone
@@ -9,8 +9,15 @@ from orders.exceptions import (
     LateCancelOrderException,
     NoAdvancePaidDateException,
     CancelConfirmedRemainingPaidException,
+    RegisterViolationOrderStatusException,
+    RegisterViolationOrderFullPaidException,
+    RegisterViolationNotValidReason,
+    RegisterViolationOccurredAtIsNaiveException,
+    RegisterViolationTimeLowerOrderCreateTimeException,
+    RegisterViolationFutureTimeException,
+    RegisterViolationAlreadyExistsException,
 )
-from orders.models import Order
+from orders.models import Order, Violation
 from payments.models import Payment
 from reservations.services import (
     change_stocks_expired_quantity,
@@ -58,3 +65,55 @@ def get_payment_obj(order_obj: Order) -> Payment:
         raise LateCancelOrderException(order_obj.id)
 
     return payment_obj
+
+
+def register_violation(
+    order_id: int,
+    reason: str,
+    occurred_at: datetime,
+) -> None:
+    with transaction.atomic():
+        try:
+            order_obj = Order.objects.select_for_update().get(id=order_id)
+        except Order.DoesNotExist:
+            raise Order.DoesNotExist("Order not found")
+
+        if order_obj.status != Order.Status.CONFIRMED:
+            raise RegisterViolationOrderStatusException(order_id, order_obj.status)
+
+        try:
+            order_payment = Payment.objects.select_for_update().get(order_id=order_id)
+        except Payment.DoesNotExist:
+            raise Payment.DoesNotExist("Payment not found")
+
+        if order_payment.remaining_paid:
+            raise RegisterViolationOrderFullPaidException(order_id)
+
+        if reason not in Violation.Reason.values:
+            raise RegisterViolationNotValidReason()
+
+        validate_violation_occurred_at(occurred_at, order_obj.created_at)
+
+        if Violation.objects.filter(order_id=order_id).exists():
+            raise RegisterViolationAlreadyExistsException(order_id)
+
+        Violation.objects.create(
+            user_id=order_obj.customer_id,
+            order=order_obj,
+            reason=reason,
+            occurred_at=occurred_at
+        )
+
+
+def validate_violation_occurred_at(
+    occurred_at: datetime,
+    order_created_at: datetime,
+) -> None:
+    if not timezone.is_aware(occurred_at):
+        raise RegisterViolationOccurredAtIsNaiveException()
+
+    if occurred_at < order_created_at:
+        raise RegisterViolationTimeLowerOrderCreateTimeException()
+
+    if occurred_at > timezone.now():
+        raise RegisterViolationFutureTimeException()
