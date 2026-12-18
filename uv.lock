@@ -306,6 +306,7 @@ dependencies = [
     { name = "djangorestframework-simplejwt" },
     { name = "drf-spectacular" },
     { name = "psycopg", extra = ["binary"] },
+    { name = "python-dateutil" },
     { name = "python-dotenv" },
     { name = "serializers" },
 ]
@@ -327,6 +328,7 @@ requires-dist = [
     { name = "djangorestframework-simplejwt", specifier = ">=5.5.1" },
     { name = "drf-spectacular", specifier = ">=0.30.0" },
     { name = "psycopg", extras = ["binary"], specifier = ">=3.3.4" },
+    { name = "python-dateutil", specifier = ">=4.0.0" },
     { name = "python-dotenv", specifier = ">=1.2.3" },
     { name = "serializers", specifier = ">=0.2.4" },
 ]

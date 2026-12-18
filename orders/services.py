@@ -1,8 +1,10 @@
 from datetime import timedelta, datetime
 
+from dateutil.relativedelta import relativedelta
 from django.db import transaction
 from django.utils import timezone
 
+from orders.dto import BlockDecision
 from orders.exceptions import (
     AdvanceNotPaidException,
     AdvanceReturnException,
@@ -17,7 +19,7 @@ from orders.exceptions import (
     RegisterViolationFutureTimeException,
     RegisterViolationAlreadyExistsException,
 )
-from orders.models import Order, Violation
+from orders.models import Order, Violation, UserBlock
 from payments.models import Payment
 from reservations.services import (
     change_stocks_expired_quantity,
@@ -117,3 +119,55 @@ def validate_violation_occurred_at(
 
     if occurred_at > timezone.now():
         raise RegisterViolationFutureTimeException()
+
+
+def determine_block_duration(user_id: int) -> BlockDecision | None:
+    current_datetime = timezone.now()
+    three_months_ago_datetime = current_datetime - relativedelta(months=3)
+
+    violations_ids = Violation.objects.filter(
+        user_id=user_id,
+        occurred_at__gte=three_months_ago_datetime,
+        block_link__isnull=True,
+    ).order_by(
+        "occurred_at",
+        "id"
+    ).values_list("id", flat=True)[:3]
+    if len(violations_ids) < 3:
+        return None
+    violations_ids = tuple(violations_ids)
+
+    user_durations_blocks = list(
+        UserBlock.objects.filter(user_id=user_id).values_list("duration", flat=True)
+    )
+    if UserBlock.Durations.PERMANENT in user_durations_blocks:
+        return None
+
+    count_month_duration = user_durations_blocks.count(UserBlock.Durations.MONTH)
+    if count_month_duration < 3:
+        block_decision = BlockDecision(
+            UserBlock.Durations.MONTH,
+            violations_ids,
+        )
+        return block_decision
+
+    count_year_duration = user_durations_blocks.count(UserBlock.Durations.YEAR)
+    if count_year_duration < 1:
+        block_decision = BlockDecision(
+            UserBlock.Durations.YEAR,
+            violations_ids,
+        )
+    else:
+        block_decision = BlockDecision(
+            UserBlock.Durations.PERMANENT,
+            violations_ids,
+        )
+    return block_decision
+
+
+
+
+
+
+
+
