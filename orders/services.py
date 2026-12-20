@@ -203,3 +203,18 @@ def create_user_block(
     UserBlockViolation.objects.bulk_create(user_block_violations)
     return user_block
 
+
+def apply_user_blocks(user_id: int) -> list[UserBlock]:
+    with transaction.atomic():
+        User.objects.select_for_update().get(id=user_id)
+
+        user_blocks = []
+        while True:
+            block_decision = determine_block_duration(user_id)
+            if block_decision is None:
+                break
+
+            user_blocks.append(create_user_block(user_id, block_decision))
+
+        return user_blocks
+
