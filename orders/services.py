@@ -4,6 +4,7 @@ from dateutil.relativedelta import relativedelta
 from django.db import transaction
 from django.utils import timezone
 
+from accounts.models import User
 from orders.dto import BlockDecision
 from orders.exceptions import (
     AdvanceNotPaidException,
@@ -19,7 +20,7 @@ from orders.exceptions import (
     RegisterViolationFutureTimeException,
     RegisterViolationAlreadyExistsException,
 )
-from orders.models import Order, Violation, UserBlock
+from orders.models import Order, Violation, UserBlock, UserBlockViolation
 from payments.models import Payment
 from reservations.services import (
     change_stocks_expired_quantity,
@@ -165,9 +166,40 @@ def determine_block_duration(user_id: int) -> BlockDecision | None:
     return block_decision
 
 
+def create_user_block(
+    user_id: int,
+    block_decision: BlockDecision,
+) -> UserBlock:
+    current_datetime = timezone.now()
+    last_block_ends_at = UserBlock.objects.filter(
+        user_id=user_id,
+        ends_at__gt=current_datetime,
+    ).order_by(
+        "-ends_at",
+    ).values_list(
+        "ends_at", flat=True,
+    ).first()
+    started_at = last_block_ends_at or current_datetime
+    ends_at = (
+        started_at + relativedelta(months=1)
+        if block_decision.block_duration == UserBlock.Durations.MONTH
+        else started_at + relativedelta(years=1)
+        if block_decision.block_duration == UserBlock.Durations.YEAR
+        else None
+    )
 
-
-
-
-
+    user_block = UserBlock.objects.create(
+        user_id=user_id,
+        duration=block_decision.block_duration,
+        started_at=started_at,
+        ends_at=ends_at
+    )
+    user_block_violations = [
+        UserBlockViolation(
+            user_block=user_block,
+            violation_id=violation_id
+        ) for violation_id in block_decision.violations_ids
+    ]
+    UserBlockViolation.objects.bulk_create(user_block_violations)
+    return user_block
 
