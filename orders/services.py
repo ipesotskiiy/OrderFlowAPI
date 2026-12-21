@@ -107,6 +107,11 @@ def register_violation(
             occurred_at=occurred_at
         )
 
+        transaction.on_commit(
+            lambda: apply_user_blocks(order_obj.customer_id),
+            robust=True,
+        )
+
 
 def validate_violation_occurred_at(
     occurred_at: datetime,
